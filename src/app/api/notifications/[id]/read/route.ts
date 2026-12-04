@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { getAuthUser, getStore } from "@/lib/store";
+import { markNotificationRead } from "@/lib/notifications";
+import { getAuthUser } from "@/lib/store";
 
 export async function PATCH(
   request: Request,
@@ -14,20 +15,24 @@ export async function PATCH(
   }
 
   const { id } = await context.params;
-  const store = getStore();
-  const notification = store.notifications.find((n) => n.id === id);
+  try {
+    const notification = await markNotificationRead(user.id, id);
+    if (!notification) {
+      return NextResponse.json(
+        { success: false, error: { message: "Notifikasi tidak ditemukan." } },
+        { status: 404 }
+      );
+    }
 
-  if (!notification) {
+    return NextResponse.json({
+      success: true,
+      data: { notification },
+    });
+  } catch (error) {
+    console.error("Gagal memperbarui notifikasi.", error);
     return NextResponse.json(
-      { success: false, error: { message: "Notifikasi tidak ditemukan." } },
-      { status: 404 }
+      { success: false, error: { message: "Gagal memperbarui notifikasi." } },
+      { status: 500 }
     );
   }
-
-  notification.read = true;
-
-  return NextResponse.json({
-    success: true,
-    data: { notification },
-  });
 }

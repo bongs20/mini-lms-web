@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import type { Role } from "@/lib/api";
 import { createUserRecord, getStore, sanitizeUser } from "@/lib/store";
 import { isBlobStorageConfigured } from "@/lib/blob";
-import { saveStoredUser } from "@/lib/users";
+import { listInstructorUsers, saveStoredUser } from "@/lib/users";
+import { createNotification } from "@/lib/notifications";
 
 export async function POST(request: Request) {
   let input: Record<string, unknown>;
@@ -74,6 +75,8 @@ export async function POST(request: Request) {
   });
 
   try {
+    const instructors =
+      newUser.role === "mahasiswa" ? await listInstructorUsers() : [];
     if (!(await saveStoredUser(newUser))) {
       return NextResponse.json(
         { success: false, error: { message: "Username sudah terdaftar." } },
@@ -82,13 +85,20 @@ export async function POST(request: Request) {
     }
 
     store.users.push(newUser);
-    store.notifications.unshift({
-      id: `ntf-${Date.now()}`,
-      user_id: newUser.id,
-      message: `Selamat datang, ${newUser.name}! Akun ${newUser.role} Anda telah aktif.`,
-      read: false,
-      created_at: new Date().toISOString(),
-    });
+    await createNotification(
+      newUser.id,
+      `Selamat datang, ${newUser.name}! Akun ${newUser.role} Anda telah aktif.`
+    );
+    if (newUser.role === "mahasiswa") {
+      await Promise.all(
+        instructors.map((instructor) =>
+          createNotification(
+            instructor.id,
+            `Mahasiswa baru ${newUser.name || newUser.username} telah mendaftar.`
+          )
+        )
+      );
+    }
 
     return NextResponse.json(
       { success: true, data: { user: sanitizeUser(newUser) } },

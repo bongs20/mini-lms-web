@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { getAuthUser, getStore } from "@/lib/store";
+import { listNotificationsForUser } from "@/lib/notifications";
+import { getAuthUser } from "@/lib/store";
 
 export async function GET(request: Request) {
   const user = getAuthUser(request);
@@ -10,14 +11,17 @@ export async function GET(request: Request) {
     );
   }
 
-  const { searchParams } = new URL(request.url);
-  const userId = searchParams.get("user_id") || user.id;
-
-  const store = getStore();
-  const notifications = store.notifications.filter((n) => n.user_id === userId);
-
-  return NextResponse.json({
-    success: true,
-    data: { notifications },
-  });
+  try {
+    const notifications = await listNotificationsForUser(user.id);
+    return NextResponse.json({
+      success: true,
+      data: { notifications },
+    });
+  } catch (error) {
+    console.error("Gagal memuat notifikasi.", error);
+    return NextResponse.json(
+      { success: false, error: { message: "Gagal memuat notifikasi." } },
+      { status: 500 }
+    );
+  }
 }

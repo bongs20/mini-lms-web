@@ -14,6 +14,8 @@ import {
   MAX_SUBMISSION_FILE_SIZE,
 } from "@/lib/submissions";
 import { isBlobStorageConfigured } from "@/lib/blob";
+import { createNotification } from "@/lib/notifications";
+import { listInstructorUsers } from "@/lib/users";
 
 export async function POST(request: Request) {
   const user = getAuthUser(request);
@@ -106,12 +108,12 @@ export async function POST(request: Request) {
       { status: 500 }
     );
   }
-  if (!assignments.some((assignment) => assignment.id === normalizedAssignmentId)) {
+  const assignment = assignments.find(
+    (item) => item.id === normalizedAssignmentId
+  );
+  if (!assignment) {
     return NextResponse.json(
-      {
-        success: false,
-        error: { message: "Tugas tidak ditemukan." },
-      },
+      { success: false, error: { message: "Tugas tidak ditemukan." } },
       { status: 404 }
     );
   }
@@ -129,6 +131,8 @@ export async function POST(request: Request) {
   }
 
   try {
+    const instructors =
+      user.role === "mahasiswa" ? await listInstructorUsers() : [];
     const submission = await createStoredSubmission({
       assignmentId: normalizedAssignmentId,
       file,
@@ -137,13 +141,18 @@ export async function POST(request: Request) {
       userId: user.id,
       userName: user.name || user.username,
     });
-    store.notifications.unshift({
-      id: `ntf-${crypto.randomUUID().slice(0, 8)}`,
-      user_id: user.id,
-      message: `Pengumpulan tugas "${submission.file_name}" berhasil dicatat.`,
-      read: false,
-      created_at: new Date().toISOString(),
-    });
+    await Promise.all([
+      createNotification(
+        user.id,
+        `Pengumpulan tugas "${submission.file_name}" berhasil dicatat.`
+      ),
+      ...instructors.map((instructor) =>
+        createNotification(
+          instructor.id,
+          `${user.name || user.username} mengumpulkan "${submission.file_name}" untuk tugas "${assignment.title}".`
+        )
+      ),
+    ]);
 
     return NextResponse.json(
       { success: true, data: { submission } },
@@ -153,13 +162,13 @@ export async function POST(request: Request) {
     console.error("Gagal menyimpan pengumpulan tugas ke Vercel Blob.", error);
     return NextResponse.json(
       {
-      success: false,
-      error: {
-        message:
-          error instanceof Error
-            ? error.message
-            : "Gagal menyimpan pengumpulan ke Vercel Blob.",
-      },
+        success: false,
+        error: {
+          message:
+            error instanceof Error
+              ? error.message
+              : "Gagal menyimpan pengumpulan ke Vercel Blob.",
+        },
       },
       { status: 500 }
     );

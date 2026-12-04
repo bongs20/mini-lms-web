@@ -1,7 +1,7 @@
 import crypto from "crypto";
-import { get, put } from "@vercel/blob";
+import { get, list, put } from "@vercel/blob";
 import type { Role } from "./api";
-import type { StoredUser } from "./store";
+import { getStore, type StoredUser } from "./store";
 
 const USER_PREFIX = "users/by-username/";
 const ROLES: Role[] = ["mahasiswa", "dosen", "admin"];
@@ -42,6 +42,45 @@ export async function getStoredUserByUsername(
     throw new Error("Format rekaman akun di Vercel Blob tidak valid.");
   }
   return value;
+}
+
+export async function listStoredUsers(): Promise<StoredUser[]> {
+  const users: StoredUser[] = [];
+  let cursor: string | undefined;
+
+  do {
+    const page = await list({ prefix: USER_PREFIX, cursor });
+    const storedUsers = await Promise.all(
+      page.blobs.map(async ({ pathname }) => {
+        const result = await get(pathname, {
+          access: "private",
+          useCache: false,
+        });
+        if (!result || result.statusCode !== 200 || !result.stream) {
+          throw new Error(`Rekaman akun tidak dapat dibaca: ${pathname}`);
+        }
+
+        const value: unknown = await new Response(result.stream).json();
+        if (!isStoredUser(value)) {
+          throw new Error(`Format rekaman akun tidak valid: ${pathname}`);
+        }
+        return value;
+      })
+    );
+    users.push(...storedUsers);
+    cursor = page.hasMore ? page.cursor : undefined;
+  } while (cursor);
+
+  return users;
+}
+
+export async function listInstructorUsers(): Promise<StoredUser[]> {
+  const users = [
+    ...getStore().users,
+    ...(await listStoredUsers()),
+  ].filter((user) => user.role === "dosen");
+
+  return Array.from(new Map(users.map((user) => [user.id, user])).values());
 }
 
 export async function saveStoredUser(user: StoredUser): Promise<boolean> {

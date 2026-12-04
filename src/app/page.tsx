@@ -90,14 +90,12 @@ export default function HomePage() {
     []
   );
 
-  const loadWorkspaceData = useCallback(async (currentUser: User) => {
+  const loadWorkspaceData = useCallback(async () => {
     setRefreshing(true);
     try {
       const [coursesRes, notifRes, monRes] = await Promise.allSettled([
         apiFetch<{ courses?: Course[] }>("/api/courses"),
-        apiFetch<{ notifications?: NotificationItem[] }>(
-          `/api/notifications?user_id=${encodeURIComponent(currentUser.id)}`
-        ),
+        apiFetch<{ notifications?: NotificationItem[] }>("/api/notifications"),
         apiFetch<{ services?: ServiceHealth[] }>("/api/monitoring/services"),
       ]);
 
@@ -125,7 +123,7 @@ export default function HomePage() {
       .then((data) => {
         if (data.user) {
           setUser(data.user);
-          loadWorkspaceData(data.user);
+          loadWorkspaceData();
         }
       })
       .catch(() => {
@@ -194,7 +192,7 @@ export default function HomePage() {
       setToken(data.token);
       setUser(data.user);
       showNotice("Berhasil masuk ke RuangKelas.", "success");
-      loadWorkspaceData(data.user);
+      loadWorkspaceData();
     } catch (err: unknown) {
       showNotice(
         err instanceof Error ? err.message : "Gagal masuk.",
@@ -236,7 +234,7 @@ export default function HomePage() {
       await apiFetch("/api/courses", { method: "POST", body: courseForm });
       setCourseForm({ code: "", name: "", description: "" });
       showNotice("Mata kuliah berhasil ditambahkan.", "success");
-      if (user) loadWorkspaceData(user);
+      if (user) loadWorkspaceData();
     } catch (err: unknown) {
       showNotice(
         err instanceof Error ? err.message : "Gagal menambah mata kuliah.",
@@ -275,7 +273,7 @@ export default function HomePage() {
         });
         setSelectedFile(null);
       }
-      if (user) await loadWorkspaceData(user);
+      if (user) await loadWorkspaceData();
       showNotice(
         `Mata kuliah dihapus beserta ${result.deleted_assignments} tugas dan ${result.deleted_submissions} pengumpulan.`,
         "success"
@@ -406,6 +404,7 @@ export default function HomePage() {
 
       setSubmissionForm({ assignment_id: "", file_name: "", file_path: "" });
       setSelectedFile(null);
+      await loadWorkspaceData();
       showNotice("Berkas berhasil diunggah dan tugas dikumpulkan.", "success");
     } catch (err: unknown) {
       showNotice(
@@ -735,7 +734,7 @@ export default function HomePage() {
             </div>
             <button
               onClick={async () => {
-                await loadWorkspaceData(user);
+                await loadWorkspaceData();
                 if (selectedCourseId) {
                   await loadCourseDetails(selectedCourseId);
                 }
